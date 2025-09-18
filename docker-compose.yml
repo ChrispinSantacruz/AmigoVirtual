@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  # Backend API principal
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - STT_SERVICE_URL=http://whisper-service:8001
+      - LLM_SERVICE_URL=http://gemma-service:8002
+      - TTS_SERVICE_URL=http://tts-service:8003
+    depends_on:
+      - whisper-service
+      - gemma-service
+      - tts-service
+    volumes:
+      - ./backend:/app
+    networks:
+      - talking-assistant-network
+
+  # Servicio STT con Whisper
+  whisper-service:
+    build:
+      context: ./services/whisper
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      - MODEL_SIZE=base
+    volumes:
+      - whisper-models:/models
+    networks:
+      - talking-assistant-network
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # Servicio LLM con Gemma 3
+  gemma-service:
+    build:
+      context: ./services/gemma
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8002"
+    environment:
+      - MODEL_NAME=google/gemma-2b-it
+      - MAX_LENGTH=512
+    volumes:
+      - gemma-models:/models
+    networks:
+      - talking-assistant-network
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # Servicio TTS con Coqui
+  tts-service:
+    build:
+      context: ./services/tts
+      dockerfile: Dockerfile
+    ports:
+      - "8003:8003"
+    environment:
+      - MODEL_NAME=tts_models/es/css10/vits
+      - LANGUAGE=es
+    volumes:
+      - tts-models:/models
+    networks:
+      - talking-assistant-network
+
+volumes:
+  whisper-models:
+  gemma-models:
+  tts-models:
+
+networks:
+  talking-assistant-network:
+    driver: bridge
